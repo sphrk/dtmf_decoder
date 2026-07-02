@@ -32,7 +32,7 @@ import signal
 from argparse import ArgumentParser
 from gnuradio.eng_arg import eng_float, intx
 from gnuradio import eng_notation
-import epy_block_1
+import dtmf_decoder_block
 
 from gnuradio import qtgui
 
@@ -199,7 +199,7 @@ class dtmf_decoder(gr.top_block, Qt.QWidget):
 
         self._qtgui_time_sink_x_1_win = sip.wrapinstance(self.qtgui_time_sink_x_1.pyqwidget(), Qt.QWidget)
         self.top_grid_layout.addWidget(self._qtgui_time_sink_x_1_win)
-        self.epy_block_1 = epy_block_1.blk(N=N, samplerate=samp_rate, silence_rms_threshold=0.2, spectrum_mag_threshold=10.)
+        self.dtmf_decoder_block = dtmf_decoder_block.blk(N=N, samplerate=samp_rate, silence_rms_threshold=0.2, spectrum_mag_threshold=10.)
         self.blocks_stream_to_vector_0_1 = blocks.stream_to_vector(gr.sizeof_float*1, N)
         self.audio_source_0_0 = audio.source(samp_rate, '', True)
 
@@ -209,10 +209,10 @@ class dtmf_decoder(gr.top_block, Qt.QWidget):
         # Connections
         ##################################################
         self.connect((self.audio_source_0_0, 0), (self.blocks_stream_to_vector_0_1, 0))
-        self.connect((self.blocks_stream_to_vector_0_1, 0), (self.epy_block_1, 0))
-        self.connect((self.epy_block_1, 0), (self.qtgui_time_sink_x_1, 0))
-        self.connect((self.epy_block_1, 1), (self.qtgui_vector_sink_f_0_1_0, 0))
-        self.connect((self.epy_block_1, 2), (self.qtgui_vector_sink_f_0_1_0_0, 0))
+        self.connect((self.blocks_stream_to_vector_0_1, 0), (self.dtmf_decoder_block, 0))
+        self.connect((self.dtmf_decoder_block, 0), (self.qtgui_time_sink_x_1, 0))
+        self.connect((self.dtmf_decoder_block, 1), (self.qtgui_vector_sink_f_0_1_0, 0))
+        self.connect((self.dtmf_decoder_block, 2), (self.qtgui_vector_sink_f_0_1_0_0, 0))
 
 
     def closeEvent(self, event):
@@ -225,7 +225,7 @@ class dtmf_decoder(gr.top_block, Qt.QWidget):
 
     def set_samp_rate(self, samp_rate):
         self.samp_rate = samp_rate
-        self.epy_block_1.samplerate = self.samp_rate
+        self.dtmf_decoder_block.samplerate = self.samp_rate
         self.qtgui_time_sink_x_1.set_samp_rate(self.samp_rate)
         self.qtgui_vector_sink_f_0_1_0.set_x_axis(0, self.samp_rate / self.N)
 
@@ -234,7 +234,7 @@ class dtmf_decoder(gr.top_block, Qt.QWidget):
 
     def set_N(self, N):
         self.N = N
-        self.epy_block_1.N = self.N
+        self.dtmf_decoder_block.N = self.N
         self.qtgui_vector_sink_f_0_1_0.set_x_axis(0, self.samp_rate / self.N)
 
 

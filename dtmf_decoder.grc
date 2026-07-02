@@ -127,7 +127,7 @@ blocks:
     coordinate: [5, 163]
     rotation: 0
     state: disabled
-- name: epy_block_1
+- name: dtmf_decoder_block
   id: epy_block
   parameters:
     N: N
@@ -145,46 +145,47 @@ blocks:
       \         in_sig=[(np.float32, N)],\n            out_sig=[np.float32, (np.float32,\
       \ N), (np.float32, 8)]\n        )\n        # if an attribute with the same name\
       \ as a parameter is found,\n        # a callback is registered (properties work,\
-      \ too).\n\n        self.N = N\n        self.samplerate = samplerate\n      \
-      \  self.silence_rms_threshold = silence_rms_threshold\n        self.spectrum_mag_threshold\
+      \ too).\n\n        self.N = N # FFT len\n        self.samplerate = samplerate\n\
+      \        self.silence_rms_threshold = silence_rms_threshold\n        self.spectrum_mag_threshold\
       \ = spectrum_mag_threshold\n\n        self.silence_count = 0\n        self.key\
       \ = -1\n        self.prev_key = -1\n\n        self.KEYPAD = [['1', '2', '3',\
       \ 'A'],\n                       ['4', '5', '6', 'B'],\n                    \
       \   ['7', '8', '9', 'C'],\n                       ['*', '0', '#', 'D']]\n\n\n\
-      \        freq = np.arange(0, self.N) / self.N * self.samplerate\n\n        FREQS\
-      \ = [697, 770, 852, 941, 1209, 1336, 1477, 1633] # DTMF tones\n        self.FREQS_IND\
-      \ = np.argmin(np.abs(freq - np.array(FREQS).reshape(-1, 1)), axis=1)\n\n   \
-      \     self.window = np.blackman(self.N)#.reshape(1, -1)\n\n    def work(self,\
-      \ input_items, output_items):\n        \n        # Xmag = input_items[0]\n\n\
-      \        x = input_items[0] # shape = (Batch, N)\n        BATCH_SIZE = x.shape[0]\n\
-      \        # print('input shape:', len(input_items), input_items[0].shape)\n\n\
-      \        ## Silence gate\n        rms = np.sqrt(np.mean(x ** 2, axis=1))\n \
-      \       not_silent = ~ (rms < self.silence_rms_threshold)\n        # print(rms)\n\
-      \        # print('sum not silence', np.sum(not_silent))\n        \n        Xmag\
-      \ = np.zeros(shape=(BATCH_SIZE, self.N), dtype=float)\n        if np.any(not_silent):\n\
-      \            ## Spectrum\n            X = np.fft.fft(x[not_silent, :] * self.window,\
-      \ axis=1)\n            \n            Xmag[not_silent, :] = np.abs(X)\n     \
-      \       \n            # selecting low and high freqs\n            rows = Xmag[:,\
-      \ self.FREQS_IND[:4]]\n            cols = Xmag[:, self.FREQS_IND[4:]]\n\n\n\
-      \            # is freq exists\n            row_any = np.any(rows > self.spectrum_mag_threshold,\
+      \        freq = np.arange(0, self.N) / self.N * self.samplerate # FFT freqs\n\
+      \n        FREQS = [697, 770, 852, 941, 1209, 1336, 1477, 1633] # DTMF tones\n\
+      \        self.FREQS_IND = np.argmin(np.abs(freq - np.array(FREQS).reshape(-1,\
+      \ 1)), axis=1)  # DTMF tones index in freq array\n\n        self.window = np.blackman(self.N)#.reshape(1,\
+      \ -1) # used for windowing each input before calculating spectrum of input\n\
+      \n    def work(self, input_items, output_items):\n        \n        # Xmag =\
+      \ input_items[0]\n\n        x = input_items[0] # shape = (Batch, N)\n      \
+      \  BATCH_SIZE = x.shape[0]\n        # print('input shape:', len(input_items),\
+      \ input_items[0].shape)\n\n        ## Silence gate\n        rms = np.sqrt(np.mean(x\
+      \ ** 2, axis=1))\n        not_silent = ~ (rms < self.silence_rms_threshold)\n\
+      \        # print(rms)\n        # print('sum not silence', np.sum(not_silent))\n\
+      \        \n        Xmag = np.zeros(shape=(BATCH_SIZE, self.N), dtype=float)\n\
+      \        if np.any(not_silent):\n            ## Spectrum\n            X = np.fft.fft(x[not_silent,\
+      \ :] * self.window, axis=1)\n            \n            Xmag[not_silent, :] =\
+      \ np.abs(X)\n            \n            # selecting low and high freqs\n    \
+      \        rows = Xmag[:, self.FREQS_IND[:4]] # low freqs\n            cols =\
+      \ Xmag[:, self.FREQS_IND[4:]] # high freqs\n\n\n            ## Thresholding\
+      \ DTMF tones magnitude in spectrum\n            row_any = np.any(rows > self.spectrum_mag_threshold,\
       \ axis=1)\n            col_any = np.any(cols > self.spectrum_mag_threshold,\
-      \ axis=1)\n\n            # is any low and high freq exists\n            is_exist\
-      \ = (row_any & col_any) & not_silent\n            # print(is_exist)\n      \
-      \      \n            # find max magnitude of high and low freqs\n          \
-      \  res = np.zeros(shape=(rows.shape[0], 2), dtype=int)\n            res[is_exist,\
-      \ 0] = np.argmax(rows[is_exist, :], axis=1) \n            res[is_exist, 1] =\
-      \ np.argmax(cols[is_exist, :], axis=1)\n\n            \n            for i in\
-      \ range(res.shape[0]):\n                if is_exist[i]:\n                  \
-      \  self.silence_count = 0\n                    ri, ci = res[i]\n           \
-      \         # print(self.KEYPAD[self.curr_r][self.curr_c])\n                 \
-      \   self.key = self.KEYPAD[(ri)][(ci)]\n                    if self.key != self.prev_key:\n\
-      \                        print(self.key)\n                        self.prev_key\
-      \ = self.key\n                else:\n                    self.silence_count\
-      \ += 1\n                    if self.silence_count >= 2:\n                  \
-      \      self.key = -1\n                        self.prev_key = -1\n        \n\
-      \        output_items[0][:] = rms #.reshape(-1, 1)\n        output_items[1][:]\
-      \ = Xmag#[:, self.FREQS_IND]\n        output_items[2][:] = Xmag[:, self.FREQS_IND]\n\
-      \n        return len(output_items[0])\n"
+      \ axis=1)\n\n            # finding inputs that contain DTMF tones\n        \
+      \    is_exist = (row_any & col_any) & not_silent\n            # print(is_exist)\n\
+      \            \n            # finding index of max magnitude of high and low\
+      \ freqs\n            res = np.zeros(shape=(rows.shape[0], 2), dtype=int)\n \
+      \           res[is_exist, 0] = np.argmax(rows[is_exist, :], axis=1) \n     \
+      \       res[is_exist, 1] = np.argmax(cols[is_exist, :], axis=1)\n\n        \
+      \    for i in range(res.shape[0]):\n                if is_exist[i]:\n      \
+      \              self.silence_count = 0\n                    ri, ci = res[i]\n\
+      \n                    self.key = self.KEYPAD[ri][ci]\n                    if\
+      \ self.key != self.prev_key:\n                        print(self.key)\n    \
+      \                    self.prev_key = self.key\n                else:\n     \
+      \               self.silence_count += 1\n                    if self.silence_count\
+      \ >= 2:\n                        self.key = -1\n                        self.prev_key\
+      \ = -1\n        \n        output_items[0][:] = rms\n        output_items[1][:]\
+      \ = Xmag\n        output_items[2][:] = Xmag[:, self.FREQS_IND]\n\n        return\
+      \ len(output_items[0])\n"
     affinity: ''
     alias: ''
     comment: ''
@@ -456,7 +457,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [786, 213]
+    coordinate: [784, 213]
     rotation: 0
     state: enabled
 - name: qtgui_vector_sink_f_0_1_0_0
@@ -529,7 +530,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [787, 353]
+    coordinate: [784, 353]
     rotation: 0
     state: enabled
 - name: qtgui_vector_sink_f_0_1_1
@@ -609,13 +610,13 @@ blocks:
 connections:
 - [audio_source_0_0, '0', blocks_stream_to_vector_0_1, '0']
 - [blocks_complex_to_mag_0, '0', qtgui_vector_sink_f_0_1_1, '0']
-- [blocks_stream_to_vector_0_1, '0', epy_block_1, '0']
+- [blocks_stream_to_vector_0_1, '0', dtmf_decoder_block, '0']
 - [blocks_stream_to_vector_0_1, '0', fft_vxx_0_1, '0']
 - [blocks_wavfile_source_0, '0', blocks_stream_to_vector_0_1, '0']
-- [epy_block_1, '0', qtgui_number_sink_0, '0']
-- [epy_block_1, '0', qtgui_time_sink_x_1, '0']
-- [epy_block_1, '1', qtgui_vector_sink_f_0_1_0, '0']
-- [epy_block_1, '2', qtgui_vector_sink_f_0_1_0_0, '0']
+- [dtmf_decoder_block, '0', qtgui_number_sink_0, '0']
+- [dtmf_decoder_block, '0', qtgui_time_sink_x_1, '0']
+- [dtmf_decoder_block, '1', qtgui_vector_sink_f_0_1_0, '0']
+- [dtmf_decoder_block, '2', qtgui_vector_sink_f_0_1_0_0, '0']
 - [fft_vxx_0_1, '0', blocks_complex_to_mag_0, '0']
 
 metadata:
